@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a0a0a">
+<title>診断士カード</title>
+<style>
+  :root {
+    --bg: #f5f5f7;
+    --surface: #ffffff;
+    --surface2: #f0f0f5;
+    --text: #1a1a1a;
+    --text2: #666;
+    --accent: #1a73e8;
+    --accent2: #1557b0;
+    --danger: #e53935;
+    --success: #2e7d32;
+    --warn: #f57c00;
+    --card-back: #111;
+    --nav-bg: #fff;
+    --border: #e0e0e0;
+    --shadow: 0 2px 12px rgba(0,0,0,0.1);
+    --r: 16px;
+    --badge: #e53935;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0a0a0a;
+      --surface: #1c1c1e;
+      --surface2: #2c2c2e;
+      --text: #f5f5f7;
+      --text2: #aaa;
+      --border: #333;
+      --nav-bg: #1c1c1e;
+      --shadow: 0 2px 12px rgba(0,0,0,0.4);
+      --card-back: #000;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; font-family: -apple-system, 'Hiragino Sans', 'Yu Gothic', sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
+
+  /* Layout */
+  #app { display: flex; flex-direction: column; height: 100dvh; }
+  #header { padding: 12px 16px 8px; background: var(--nav-bg); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  #header h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; }
+  #header .sub { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  #content { flex: 1; overflow: hidden; position: relative; }
+  #nav { display: flex; background: var(--nav-bg); border-top: 1px solid var(--border); flex-shrink: 0; padding-bottom: env(safe-area-inset-bottom, 0); }
+  .nav-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 4px 8px; background: none; border: none; color: var(--text2); font-size: 10px; font-weight: 500; cursor: pointer; position: relative; transition: color .2s; }
+  .nav-btn.active { color: var(--accent); }
+  .nav-btn svg { width: 22px; height: 22px; }
+  .badge { position: absolute; top: 6px; right: calc(50% - 18px); background: var(--badge); color: #fff; font-size: 9px; font-weight: 700; min-width: 16px; height: 16px; border-radius: 8px; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
+
+  /* Tabs */
+  .tab { display: none; height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .tab.active { display: flex; flex-direction: column; }
+
+  /* Study Tab */
+  #studyProgress { padding: 10px 16px 6px; flex-shrink: 0; }
+  .prog-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .prog-label { font-size: 13px; color: var(--text2); }
+  .prog-count { font-size: 13px; font-weight: 600; color: var(--accent); }
+  .prog-bar-wrap { height: 4px; background: var(--border); border-radius: 2px; }
+  .prog-bar { height: 4px; background: var(--accent); border-radius: 2px; transition: width .4s ease; }
+
+  #cardArea { flex: 1; display: flex; flex-direction: column; padding: 8px 16px 12px; gap: 8px; touch-action: pan-y; }
+  #cardWrap { flex: 1; position: relative; min-height: 0; }
+  .card { position: absolute; inset: 0; border-radius: var(--r); overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow); transition: transform .25s ease, opacity .25s ease; cursor: pointer; user-select: none; }
+  .card-top { flex: 1; background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; gap: 8px; min-height: 0; }
+  .card-category { font-size: 11px; font-weight: 600; color: var(--accent); background: rgba(26,115,232,.1); padding: 3px 10px; border-radius: 20px; }
+  .card-term { font-size: clamp(22px, 6vw, 32px); font-weight: 700; text-align: center; line-height: 1.3; }
+  .card-fav { position: absolute; top: 12px; right: 14px; background: none; border: none; font-size: 22px; cursor: pointer; color: var(--text2); }
+  .card-fav.active { color: #ff9500; }
+  .card-bottom { flex: 1; background: var(--card-back); display: flex; align-items: center; justify-content: center; padding: 20px; position: relative; min-height: 0; }
+  .card-hint { color: rgba(255,255,255,.35); font-size: 14px; font-weight: 500; }
+  .card-meaning { color: #fff; font-size: clamp(13px, 3.8vw, 16px); line-height: 1.7; text-align: center; display: none; }
+  .card.revealed .card-hint { display: none; }
+  .card.revealed .card-meaning { display: block; }
+
+  .card.slide-left { transform: translateX(-110%); opacity: 0; }
+  .card.slide-right { transform: translateX(110%); opacity: 0; }
+  .card.from-right { transform: translateX(110%); opacity: 0; }
+  .card.from-left { transform: translateX(-110%); opacity: 0; }
+
+  #cardActions { display: flex; gap: 10px; flex-shrink: 0; }
+  .btn-vague { flex: 1; padding: 14px; border-radius: 12px; border: 2px solid var(--warn); background: transparent; color: var(--warn); font-size: 15px; font-weight: 600; cursor: pointer; }
+  .btn-got { flex: 1; padding: 14px; border-radius: 12px; border: none; background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+  #shuffleRow { display: flex; justify-content: space-between; align-items: center; padding: 0 2px; flex-shrink: 0; }
+  #shuffleRow span { font-size: 12px; color: var(--text2); }
+  .btn-shuffle { background: var(--surface2); border: none; border-radius: 8px; padding: 6px 12px; font-size: 12px; color: var(--text); cursor: pointer; display: flex; align-items: center; gap: 4px; }
+
+  /* Challenge Tab */
+  #challengeTab { padding: 16px; gap: 12px; }
+  #challengeStart { align-items: center; justify-content: center; gap: 16px; }
+  .big-btn { width: 100%; max-width: 300px; padding: 16px; border-radius: 16px; border: none; background: var(--accent); color: #fff; font-size: 17px; font-weight: 700; cursor: pointer; letter-spacing: 0.3px; }
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; max-width: 340px; }
+  .stat-card { background: var(--surface); border-radius: 12px; padding: 14px; text-align: center; box-shadow: var(--shadow); }
+  .stat-val { font-size: 26px; font-weight: 700; color: var(--accent); }
+  .stat-label { font-size: 11px; color: var(--text2); margin-top: 3px; }
+
+  #challengeQ { display: none; flex-direction: column; gap: 14px; }
+  #challengeQ.active { display: flex; }
+  .q-header { display: flex; justify-content: space-between; align-items: center; }
+  .q-progress { font-size: 13px; color: var(--text2); font-weight: 600; }
+  .q-score { font-size: 13px; color: var(--success); font-weight: 700; }
+  .q-card { background: var(--surface); border-radius: var(--r); padding: 24px; text-align: center; box-shadow: var(--shadow); }
+  .q-term { font-size: clamp(20px, 5.5vw, 28px); font-weight: 700; }
+  .q-ask { font-size: 12px; color: var(--text2); margin-top: 6px; }
+  .choices { display: flex; flex-direction: column; gap: 10px; }
+  .choice-btn { background: var(--surface); border: 2px solid var(--border); border-radius: 12px; padding: 14px 16px; font-size: 14px; color: var(--text); text-align: left; cursor: pointer; line-height: 1.5; transition: all .15s; }
+  .choice-btn.correct { border-color: var(--success); background: rgba(46,125,50,.1); color: var(--success); }
+  .choice-btn.wrong { border-color: var(--danger); background: rgba(229,57,53,.1); color: var(--danger); }
+  .choice-btn:disabled { cursor: default; }
+  #feedbackMsg { text-align: center; font-size: 14px; font-weight: 600; min-height: 20px; }
+  #feedbackMsg.ok { color: var(--success); }
+  #feedbackMsg.ng { color: var(--danger); }
+  #nextQBtn { display: none; padding: 14px; border-radius: 12px; border: none; background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+
+  #challengeResult { display: none; flex-direction: column; align-items: center; gap: 16px; padding: 20px 0; }
+  #challengeResult.active { display: flex; }
+  .result-circle { width: 130px; height: 130px; border-radius: 50%; border: 6px solid var(--accent); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .result-pct { font-size: 34px; font-weight: 800; color: var(--accent); }
+  .result-sub { font-size: 12px; color: var(--text2); }
+  .result-msg { font-size: 18px; font-weight: 700; text-align: center; }
+  .result-detail { font-size: 14px; color: var(--text2); }
+
+  /* Review Tab */
+  #reviewTab { padding: 16px; gap: 12px; }
+  #reviewEmpty { align-items: center; justify-content: center; gap: 10px; color: var(--text2); }
+  .empty-icon { font-size: 48px; }
+  .empty-text { font-size: 15px; font-weight: 600; text-align: center; }
+  .empty-sub { font-size: 13px; text-align: center; line-height: 1.6; }
+  #reviewList { flex-direction: column; gap: 10px; display: none; }
+  #reviewList.active { display: flex; }
+  .review-item { background: var(--surface); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); display: flex; align-items: flex-start; gap: 12px; }
+  .review-item-body { flex: 1; }
+  .review-term { font-size: 16px; font-weight: 700; }
+  .review-meaning { font-size: 12px; color: var(--text2); margin-top: 4px; line-height: 1.5; }
+  .review-source { font-size: 10px; color: var(--accent); margin-top: 4px; }
+  .btn-done { background: var(--surface2); border: none; border-radius: 8px; padding: 6px 12px; font-size: 12px; color: var(--text); cursor: pointer; flex-shrink: 0; }
+  #reviewStudyBtn { padding: 14px; border-radius: 12px; border: none; background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+
+  /* CSV Modal */
+  .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 100; align-items: flex-end; }
+  .modal-bg.open { display: flex; }
+  .modal { background: var(--surface); border-radius: 20px 20px 0 0; padding: 20px; width: 100%; max-height: 70vh; overflow-y: auto; }
+  .modal h3 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
+  .modal textarea { width: 100%; height: 120px; border-radius: 10px; border: 1px solid var(--border); padding: 10px; font-size: 13px; font-family: monospace; background: var(--bg); color: var(--text); resize: none; }
+  .modal-hint { font-size: 11px; color: var(--text2); margin: 6px 0 12px; line-height: 1.5; }
+  .modal-actions { display: flex; gap: 10px; }
+  .btn-cancel { flex: 1; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 14px; cursor: pointer; }
+  .btn-import { flex: 1; padding: 12px; border-radius: 10px; border: none; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+
+  /* Header tools */
+  .header-row { display: flex; justify-content: space-between; align-items: flex-start; }
+  .header-tools { display: flex; gap: 8px; }
+  .tool-btn { background: var(--surface2); border: none; border-radius: 8px; padding: 5px 10px; font-size: 11px; color: var(--text2); cursor: pointer; }
+
+  .toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.8); color: #fff; font-size: 13px; padding: 8px 20px; border-radius: 20px; z-index: 200; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <div class="header-row">
+      <div>
+        <h1>📚 診断士カード</h1>
+        <div class="sub" id="headerSub">読み込み中...</div>
+      </div>
+      <div class="header-tools">
+        <button class="tool-btn" onclick="openCsvModal()">CSV追加</button>
+        <button class="tool-btn" onclick="exportJSON()">書出</button>
+      </div>
+    </div>
+  </div>
+  <div id="content">
+    <!-- Study Tab -->
+    <div class="tab active" id="studyTab">
+      <div id="studyProgress">
+        <div class="prog-row">
+          <span class="prog-label" id="progLabel">学習中</span>
+          <span class="prog-count" id="progCount">0 / 0</span>
+        </div>
+        <div class="prog-bar-wrap"><div class="prog-bar" id="progBar" style="width:0%"></div></div>
+      </div>
+      <div id="shuffleRow">
+        <span id="shuffleInfo">シャッフルOFF</span>
+        <button class="btn-shuffle" onclick="toggleShuffle()">🔀 シャッフル</button>
+      </div>
+      <div id="cardArea">
+        <div id="cardWrap">
+          <div class="card" id="mainCard">
+            <div class="card-top">
+              <div class="card-category" id="cardCategory"></div>
+              <div class="card-term" id="cardTerm">--</div>
+              <button class="card-fav" id="favBtn" onclick="toggleFav(event)">☆</button>
+            </div>
+            <div class="card-bottom" onclick="revealCard()">
+              <div class="card-hint">タップして意味を表示</div>
+              <div class="card-meaning" id="cardMeaning"></div>
+            </div>
+          </div>
+        </div>
+        <div id="cardActions">
+          <button class="btn-vague" onclick="markVague()">まだ曖昧</button>
+          <button class="btn-got" onclick="markGot()">覚えた ✓</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Challenge Tab -->
+    <div class="tab" id="challengeTab">
+      <div id="challengeStart" style="display:flex;flex-direction:column;align-items:center;gap:16px;padding:20px 16px;flex:1;">
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-val" id="statTotal">0</div><div class="stat-label">全カード</div></div>
+          <div class="stat-card"><div class="stat-val" id="statToday">0</div><div class="stat-label">今日の学習</div></div>
+          <div class="stat-card"><div class="stat-val" id="statGot">0</div><div class="stat-label">覚えた</div></div>
+          <div class="stat-card"><div class="stat-val" id="statVague">0</div><div class="stat-label">要復習</div></div>
+        </div>
+        <button class="big-btn" onclick="startChallenge()">🎯 10問チャレンジ</button>
+        <button class="big-btn" style="background:var(--surface2);color:var(--text);" onclick="startChallenge(true)">⭐ お気に入りのみ</button>
+      </div>
+      <div id="challengeQ">
+        <div class="q-header">
+          <span class="q-progress" id="qProgress">1 / 10</span>
+          <span class="q-score" id="qScore">正解: 0</span>
+        </div>
+        <div class="q-card"><div class="q-term" id="qTerm">--</div><div class="q-ask">正しい意味はどれ？</div></div>
+        <div class="choices" id="choices"></div>
+        <div id="feedbackMsg"></div>
+        <button id="nextQBtn" onclick="nextQuestion()">次の問題 →</button>
+      </div>
+      <div id="challengeResult">
+        <div class="result-circle">
+          <div class="result-pct" id="resultPct">0%</div>
+          <div class="result-sub">正答率</div>
+        </div>
+        <div class="result-msg" id="resultMsg">--</div>
+        <div class="result-detail" id="resultDetail">--</div>
+        <button class="big-btn" onclick="startChallenge()">もう一度</button>
+        <button class="big-btn" style="background:var(--surface2);color:var(--text);" onclick="showTab('study')">学習に戻る</button>
+      </div>
+    </div>
+
+    <!-- Review Tab -->
+    <div class="tab" id="reviewTab">
+      <div id="reviewEmpty" style="display:flex;flex-direction:column;flex:1;">
+        <div class="empty-icon">🎉</div>
+        <div class="empty-text">復習リストは空です</div>
+        <div class="empty-sub">「まだ曖昧」を押した単語や<br>チャレンジで間違えた単語が<br>ここに集まります</div>
+      </div>
+      <div id="reviewList"></div>
+      <button id="reviewStudyBtn" onclick="startReviewStudy()" style="display:none;flex-shrink:0;margin:0 16px 12px;">復習カードを学習 →</button>
+    </div>
+  </div>
+  <div id="nav">
+    <button class="nav-btn active" id="navStudy" onclick="showTab('study')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>学習
+    </button>
+    <button class="nav-btn" id="navChallenge" onclick="showTab('challenge')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>チャレンジ
+    </button>
+    <button class="nav-btn" id="navReview" onclick="showTab('review')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6M23 20v-6h-6"/><path d="M20.49 9A9 9 0 005.64 5.64L1 10m22 4-4.64 4.36A9 9 0 013.51 15"/></svg>復習
+      <span class="badge" id="reviewBadge" style="display:none">0</span>
+    </button>
+  </div>
+</div>
+
+<!-- CSV Modal -->
+<div class="modal-bg" id="csvModal">
+  <div class="modal">
+    <h3>📥 CSV追加</h3>
+    <textarea id="csvInput" placeholder="用語,意味,カテゴリ（省略可）
+SWOT分析,強み・弱み・機会・脅威の分析,経営戦略
+PPM,市場成長率と占有率で分類,経営戦略"></textarea>
+    <div class="modal-hint">1行1カード。「用語,意味」または「用語,意味,カテゴリ」形式。</div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeCsvModal()">キャンセル</button>
+      <button class="btn-import" onclick="importCSV()">インポート</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ===========================
+// DATA
+// ===========================
+const defaultCards = [
+  {id:1,term:"SWOT分析",meaning:"企業の強み（S）・弱み（W）・機会（O）・脅威（T）を分析するフレームワーク。内部環境と外部環境を整理する。",category:"経営戦略"},
+  {id:2,term:"PPM",meaning:"製品・事業を市場成長率と相対的市場占有率の2軸で分類する分析手法。花形・金のなる木・問題児・負け犬の4象限。",category:"経営戦略"},
+  {id:3,term:"バリューチェーン",meaning:"企業活動を主活動と支援活動に分類し、どこで付加価値が生まれるかを分析するフレームワーク（M.ポーター）。",category:"経営戦略"},
+  {id:4,term:"コア・コンピタンス",meaning:"競合他社が容易に模倣できない、顧客に価値をもたらす企業独自の中核的能力・強み。",category:"経営戦略"},
+  {id:5,term:"ファイブフォース分析",meaning:"業界の収益性を規定する5つの競争要因（新規参入・代替品・買い手・売り手・既存競合）を分析する手法。",category:"経営戦略"},
+  {id:6,term:"VRIO分析",meaning:"経営資源を価値・希少性・模倣困難性・組織の4視点で評価し、持続的競争優位の源泉を特定する分析。",category:"経営戦略"},
+  {id:7,term:"アンゾフの成長マトリクス",meaning:"既存/新規の製品×既存/新規の市場で4つの成長戦略（市場浸透・市場開発・製品開発・多角化）を示す。",category:"経営戦略"},
+  {id:8,term:"BSC（バランスト・スコアカード）",meaning:"財務・顧客・業務プロセス・学習と成長の4視点から組織の業績を管理する戦略管理ツール。",category:"経営管理"},
+  {id:9,term:"KPI",meaning:"重要業績評価指標。組織の目標達成度を定量的に測定するための指標。KGI達成に向けた中間指標。",category:"経営管理"},
+  {id:10,term:"MBO（目標管理制度）",meaning:"上司と部下が合意した目標を設定し、達成度で評価する人事管理制度（ドラッカー提唱）。",category:"組織・人事"},
+  {id:11,term:"コンティンジェンシー理論",meaning:"最適な組織構造は環境条件によって異なるという理論。唯一最善の組織構造は存在しない。",category:"組織・人事"},
+  {id:12,term:"モチベーション理論（マズロー）",meaning:"人間の欲求を5段階（生理・安全・社会・承認・自己実現）の階層で示したモデル。低次から満たされる。",category:"組織・人事"},
+  {id:13,term:"ERG理論",meaning:"アルダファーがマズロー理論を修正。存在欲求・関係欲求・成長欲求の3カテゴリに整理した動機づけ理論。",category:"組織・人事"},
+  {id:14,term:"ハーズバーグの二要因理論",meaning:"動機づけ要因（達成・承認・仕事内容）と衛生要因（給与・環境・方針）は別物とする理論。",category:"組織・人事"},
+  {id:15,term:"損益分岐点",meaning:"売上高と総費用が一致し利益がゼロになる売上高・販売量。固定費÷（1－変動費率）で算出。",category:"財務・会計"},
+  {id:16,term:"限界利益",meaning:"売上高から変動費を差し引いた利益。固定費を回収し利益を生み出す源泉。限界利益率＝限界利益÷売上高。",category:"財務・会計"},
+  {id:17,term:"ROE（自己資本利益率）",meaning:"自己資本に対する当期純利益の割合。株主への収益性を示す指標。当期純利益÷自己資本×100。",category:"財務・会計"},
+  {id:18,term:"ROA（総資産利益率）",meaning:"総資産に対する利益の割合。企業全体の資産効率を示す指標。利益÷総資産×100。",category:"財務・会計"},
+  {id:19,term:"流動比率",meaning:"流動資産÷流動負債×100。短期的な支払い能力を示す指標。200%以上が望ましいとされる。",category:"財務・会計"},
+  {id:20,term:"キャッシュフロー計算書",meaning:"一定期間の現金の増減を営業・投資・財務の3活動に区分して表示する財務諸表。",category:"財務・会計"},
+  {id:21,term:"マーケティング・ミックス（4P）",meaning:"Product（製品）・Price（価格）・Place（流通）・Promotion（プロモーション）の4要素の組み合わせ。",category:"マーケティング"},
+  {id:22,term:"STP",meaning:"Segmentation（市場細分化）・Targeting（標的市場選定）・Positioning（ポジショニング）のマーケティング戦略プロセス。",category:"マーケティング"},
+  {id:23,term:"プロダクトライフサイクル",meaning:"製品が導入・成長・成熟・衰退の4段階を経るという概念。各段階で最適な戦略が異なる。",category:"マーケティング"},
+  {id:24,term:"リードタイム",meaning:"発注から納品まで、または生産開始から完成までにかかる時間。短縮が在庫削減・顧客満足向上につながる。",category:"生産管理"},
+  {id:25,term:"かんばん方式",meaning:"後工程が必要な時に必要な量だけ前工程に指示する、トヨタ生産方式の情報伝達ツール・仕組み。",category:"生産管理"},
+  {id:26,term:"JIT（ジャストインタイム）",meaning:"必要なものを、必要な時に、必要な量だけ生産・調達する方式。在庫ゼロを目指すトヨタ生産方式の柱。",category:"生産管理"},
+  {id:27,term:"PERT図",meaning:"プロジェクトの作業順序・依存関係を示すネットワーク図。クリティカルパスを特定し工期管理に活用。",category:"経営情報"},
+  {id:28,term:"ERP（統合基幹業務システム）",meaning:"財務・人事・製造・販売など企業の基幹業務を一元管理するシステム。データの一元化・業務効率化を実現。",category:"経営情報"},
+  {id:29,term:"WBS（作業分解構成図）",meaning:"プロジェクトの成果物や作業を階層的に分解した構造図。作業の全体像把握とスケジュール管理に活用。",category:"経営情報"},
+  {id:30,term:"中小企業の定義（製造業）",meaning:"資本金3億円以下または従業員300人以下。中小企業基本法による定義。業種によって異なる。",category:"中小企業政策"},
+];
+
+// ===========================
+// STATE
+// ===========================
+const LS = {
+  get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch(e) { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} },
+};
+
+let cards = [];
+let shuffled = false;
+let shuffleOrder = [];
+let curIdx = 0;
+let reviewSet = new Set();
+let gotSet = new Set();
+let favSet = new Set();
+let todayCount = 0;
+let isReviewMode = false;
+let reviewOrder = [];
+let reviewIdx = 0;
+
+// Challenge state
+let cqList = [], cqIdx = 0, cqScore = 0, cqWrong = [];
+
+function loadState() {
+  const saved = LS.get('shindan_cards');
+  cards = (saved && saved.length > 0) ? saved : defaultCards;
+  reviewSet = new Set(LS.get('reviewSet') || []);
+  gotSet = new Set(LS.get('gotSet') || []);
+  favSet = new Set(LS.get('favSet') || []);
+  const td = LS.get('todayData');
+  const today = new Date().toDateString();
+  todayCount = (td && td.date === today) ? td.count : 0;
+  shuffleOrder = [...Array(cards.length).keys()];
+}
+function saveState() {
+  LS.set('shindan_cards', cards);
+  LS.set('reviewSet', [...reviewSet]);
+  LS.set('gotSet', [...gotSet]);
+  LS.set('favSet', [...favSet]);
+  const today = new Date().toDateString();
+  LS.set('todayData', { date: today, count: todayCount });
+}
+
+// ===========================
+// INIT
+// ===========================
+function init() {
+  loadState();
+  updateHeader();
+  renderCard();
+  renderReview();
+  updateStats();
+  setupSwipe();
+}
+
+// ===========================
+// HEADER & PROGRESS
+// ===========================
+function updateHeader() {
+  const src = isReviewMode ? reviewOrder.map(i => cards[i]) : visibleCards();
+  const total = src.length;
+  const idx = isReviewMode ? reviewIdx : curIdx;
+  document.getElementById('headerSub').textContent = `今日 ${todayCount}問 ／ 要復習 ${reviewSet.size}件`;
+  document.getElementById('progLabel').textContent = isReviewMode ? '復習モード' : (shuffled ? 'シャッフル中' : '通常学習');
+  document.getElementById('progCount').textContent = `${Math.min(idx+1, total)} / ${total}`;
+  const pct = total > 0 ? ((idx+1)/total*100) : 0;
+  document.getElementById('progBar').style.width = pct + '%';
+  const badge = document.getElementById('reviewBadge');
+  if (reviewSet.size > 0) { badge.style.display = 'flex'; badge.textContent = reviewSet.size; }
+  else badge.style.display = 'none';
+}
+
+function visibleCards() {
+  if (shuffled) return shuffleOrder.map(i => cards[i]);
+  return cards;
+}
+
+// ===========================
+// CARD RENDER
+// ===========================
+function renderCard() {
+  const src = isReviewMode ? reviewOrder.map(i => cards[i]) : visibleCards();
+  if (src.length === 0) {
+    document.getElementById('cardTerm').textContent = 'カードなし';
+    document.getElementById('cardMeaning').textContent = '';
+    document.getElementById('cardCategory').textContent = '';
+    document.getElementById('favBtn').className = 'card-fav';
+    return;
+  }
+  const idx = isReviewMode ? reviewIdx : curIdx;
+  const c = src[Math.min(idx, src.length-1)];
+  const card = document.getElementById('mainCard');
+  card.classList.remove('revealed');
+  document.getElementById('cardTerm').textContent = c.term;
+  document.getElementById('cardMeaning').textContent = c.meaning;
+  document.getElementById('cardCategory').textContent = c.category || '一般';
+  const fb = document.getElementById('favBtn');
+  fb.textContent = favSet.has(c.id) ? '★' : '☆';
+  fb.className = 'card-fav' + (favSet.has(c.id) ? ' active' : '');
+  updateHeader();
+}
+
+function revealCard() {
+  document.getElementById('mainCard').classList.toggle('revealed');
+}
+
+function toggleShuffle() {
+  shuffled = !shuffled;
+  if (shuffled) {
+    shuffleOrder = [...Array(cards.length).keys()].sort(() => Math.random()-0.5);
+    curIdx = 0;
+  }
+  document.getElementById('shuffleInfo').textContent = shuffled ? 'シャッフルON 🔀' : 'シャッフルOFF';
+  renderCard();
+  showToast(shuffled ? 'シャッフルON' : 'シャッフルOFF');
+}
+
+function toggleFav(e) {
+  e.stopPropagation();
+  const src = isReviewMode ? reviewOrder.map(i => cards[i]) : visibleCards();
+  const idx = isReviewMode ? reviewIdx : curIdx;
+  const c = src[idx];
+  if (!c) return;
+  if (favSet.has(c.id)) favSet.delete(c.id); else favSet.add(c.id);
+  saveState();
+  renderCard();
+}
+
+function animateSlide(dir, cb) {
+  const card = document.getElementById('mainCard');
+  card.classList.add(dir === 'left' ? 'slide-left' : 'slide-right');
+  setTimeout(() => {
+    card.classList.remove('slide-left','slide-right');
+    card.classList.add(dir === 'left' ? 'from-right' : 'from-left');
+    cb();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      card.classList.remove('from-right','from-left');
+    }));
+  }, 200);
+}
+
+function nextCard() {
+  const src = isReviewMode ? reviewOrder : visibleCards();
+  const len = isReviewMode ? reviewOrder.length : src.length;
+  if (isReviewMode) { if (reviewIdx < len-1) { animateSlide('left', () => { reviewIdx++; renderCard(); }); } }
+  else { animateSlide('left', () => { curIdx = (curIdx+1) % len; renderCard(); }); }
+}
+function prevCard() {
+  const src = isReviewMode ? reviewOrder : visibleCards();
+  const len = isReviewMode ? reviewOrder.length : src.length;
+  if (isReviewMode) { if (reviewIdx > 0) { animateSlide('right', () => { reviewIdx--; renderCard(); }); } }
+  else { animateSlide('right', () => { curIdx = (curIdx-1+len) % len; renderCard(); }); }
+}
+
+function markVague() {
+  const src = isReviewMode ? reviewOrder.map(i => cards[i]) : visibleCards();
+  const idx = isReviewMode ? reviewIdx : curIdx;
+  const c = src[idx];
+  if (!c) return;
+  reviewSet.add(c.id); gotSet.delete(c.id);
+  saveState(); renderReview(); updateStats();
+  showToast('復習リストに追加しました');
+  nextCard();
+}
+function markGot() {
+  const src = isReviewMode ? reviewOrder.map(i => cards[i]) : visibleCards();
+  const idx = isReviewMode ? reviewIdx : curIdx;
+  const c = src[idx];
+  if (!c) return;
+  gotSet.add(c.id);
+  todayCount++;
+  if (isReviewMode) {
+    reviewSet.delete(c.id);
+    reviewOrder.splice(reviewIdx, 1);
+    if (reviewIdx >= reviewOrder.length) reviewIdx = Math.max(0, reviewOrder.length-1);
+    saveState(); renderReview(); updateStats();
+    if (reviewOrder.length === 0) { isReviewMode = false; renderCard(); showToast('復習完了！🎉'); return; }
+  } else {
+    saveState(); updateStats();
+    nextCard(); return;
+  }
+  saveState(); renderCard();
+  showToast('覚えた！');
+}
+
+// ===========================
+// SWIPE
+// ===========================
+function setupSwipe() {
+  let sx = 0, sy = 0;
+  const area = document.getElementById('cardArea');
+  area.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, {passive:true});
+  area.addEventListener('touchend', e => {
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 50) {
+      if (dx < 0) nextCard(); else prevCard();
+    }
+  }, {passive:true});
+}
+
+// ===========================
+// REVIEW
+// ===========================
+function renderReview() {
+  const list = [...reviewSet].map(id => cards.find(c => c.id === id)).filter(Boolean);
+  const el = document.getElementById('reviewList');
+  const empty = document.getElementById('reviewEmpty');
+  const btn = document.getElementById('reviewStudyBtn');
+  const badge = document.getElementById('reviewBadge');
+  if (list.length === 0) {
+    el.style.display = 'none'; el.classList.remove('active');
+    empty.style.display = 'flex'; btn.style.display = 'none';
+    badge.style.display = 'none';
+  } else {
+    el.style.display = 'flex'; el.classList.add('active');
+    empty.style.display = 'none'; btn.style.display = 'block';
+    badge.style.display = 'flex'; badge.textContent = list.length;
+    el.innerHTML = list.map(c => `
+      <div class="review-item">
+        <div class="review-item-body">
+          <div class="review-term">${c.term}</div>
+          <div class="review-meaning">${c.meaning}</div>
+          <div class="review-source">${c.category||'一般'}</div>
+        </div>
+        <button class="btn-done" onclick="removeReview(${c.id})">復習完了</button>
+      </div>`).join('');
+  }
+  updateHeader();
+}
+
+function removeReview(id) {
+  reviewSet.delete(id); saveState(); renderReview(); updateStats();
+  showToast('復習リストから削除しました');
+}
+
+function startReviewStudy() {
+  isReviewMode = true;
+  reviewOrder = [...reviewSet].map(id => cards.findIndex(c => c.id === id)).filter(i => i >= 0);
+  reviewIdx = 0;
+  showTab('study');
+  renderCard();
+}
+
+// ===========================
+// CHALLENGE
+// ===========================
+function startChallenge(favOnly = false) {
+  let pool = favOnly ? cards.filter(c => favSet.has(c.id)) : [...cards];
+  if (pool.length < 4) { showToast('カードが4枚以上必要です'); return; }
+  cqList = pool.sort(() => Math.random()-0.5).slice(0, Math.min(10, pool.length));
+  cqIdx = 0; cqScore = 0; cqWrong = [];
+  document.getElementById('challengeStart').style.display = 'none';
+  document.getElementById('challengeResult').style.display = 'none';
+  document.getElementById('challengeResult').classList.remove('active');
+  document.getElementById('challengeQ').style.display = 'flex';
+  document.getElementById('challengeQ').classList.add('active');
+  renderQuestion();
+}
+
+function renderQuestion() {
+  const q = cqList[cqIdx];
+  document.getElementById('qProgress').textContent = `${cqIdx+1} / ${cqList.length}`;
+  document.getElementById('qScore').textContent = `正解: ${cqScore}`;
+  document.getElementById('qTerm').textContent = q.term;
+  document.getElementById('feedbackMsg').textContent = '';
+  document.getElementById('feedbackMsg').className = 'feedbackMsg';
+  document.getElementById('nextQBtn').style.display = 'none';
+  // 4択生成
+  const wrong = cards.filter(c => c.id !== q.id).sort(() => Math.random()-0.5).slice(0,3);
+  const choices = [...wrong, q].sort(() => Math.random()-0.5);
+  const el = document.getElementById('choices');
+  el.innerHTML = choices.map((c,i) => `<button class="choice-btn" onclick="answer(${c.id}, ${q.id})">${c.meaning}</button>`).join('');
+}
+
+function answer(chosenId, correctId) {
+  const btns = document.querySelectorAll('.choice-btn');
+  btns.forEach(b => b.disabled = true);
+  const fb = document.getElementById('feedbackMsg');
+  if (chosenId === correctId) {
+    cqScore++;
+    fb.textContent = '✅ 正解！'; fb.className = 'ok';
+    btns.forEach(b => { if (parseInt(b.onclick?.toString().match(/answer\((\d+)/)?.[1]) === correctId) b.classList.add('correct'); });
+  } else {
+    cqWrong.push(correctId);
+    reviewSet.add(correctId);
+    fb.textContent = '❌ 不正解'; fb.className = 'ng';
+    btns.forEach(b => {
+      const bid = parseInt(b.getAttribute('onclick').match(/answer\((\d+)/)?.[1]);
+      if (bid === correctId) b.classList.add('correct');
+      else if (bid === chosenId) b.classList.add('wrong');
+    });
+  }
+  document.getElementById('nextQBtn').style.display = 'block';
+  if (cqIdx === cqList.length-1) document.getElementById('nextQBtn').textContent = '結果を見る →';
+  saveState(); renderReview(); updateHeader();
+}
+
+function nextQuestion() {
+  cqIdx++;
+  if (cqIdx >= cqList.length) { showResult(); return; }
+  renderQuestion();
+}
+
+function showResult() {
+  document.getElementById('challengeQ').style.display = 'none';
+  document.getElementById('challengeQ').classList.remove('active');
+  const res = document.getElementById('challengeResult');
+  res.style.display = 'flex'; res.classList.add('active');
+  const pct = Math.round(cqScore/cqList.length*100);
+  document.getElementById('resultPct').textContent = pct + '%';
+  document.getElementById('resultDetail').textContent = `${cqList.length}問中 ${cqScore}問正解`;
+  let msg = pct >= 90 ? '🎉 素晴らしい！' : pct >= 70 ? '👍 よくできました' : pct >= 50 ? '📚 もう少し復習を' : '💪 諦めずに頑張ろう';
+  document.getElementById('resultMsg').textContent = msg;
+  if (cqWrong.length > 0) showToast(`${cqWrong.length}問を復習リストに追加`);
+}
+
+// ===========================
+// STATS
+// ===========================
+function updateStats() {
+  document.getElementById('statTotal').textContent = cards.length;
+  document.getElementById('statToday').textContent = todayCount;
+  document.getElementById('statGot').textContent = gotSet.size;
+  document.getElementById('statVague').textContent = reviewSet.size;
+}
+
+// ===========================
+// CSV / JSON
+// ===========================
+function openCsvModal() { document.getElementById('csvModal').classList.add('open'); }
+function closeCsvModal() { document.getElementById('csvModal').classList.remove('open'); }
+
+function importCSV() {
+  const raw = document.getElementById('csvInput').value.trim();
+  if (!raw) return;
+  const lines = raw.split('\n').filter(l => l.trim());
+  let added = 0;
+  const maxId = Math.max(...cards.map(c => c.id), 0);
+  lines.forEach((line, i) => {
+    const parts = line.split(',').map(s => s.trim());
+    if (parts.length >= 2 && parts[0] && parts[1]) {
+      cards.push({ id: maxId+i+1, term: parts[0], meaning: parts[1], category: parts[2]||'追加' });
+      added++;
+    }
+  });
+  shuffleOrder = [...Array(cards.length).keys()];
+  saveState(); renderCard(); updateStats();
+  closeCsvModal();
+  document.getElementById('csvInput').value = '';
+  showToast(`${added}件追加しました`);
+}
+
+function exportJSON() {
+  const data = JSON.stringify({ cards, reviewSet:[...reviewSet], gotSet:[...gotSet] }, null, 2);
+  const blob = new Blob([data], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'shindan_cards.json';
+  a.click();
+  showToast('JSONを書き出しました');
+}
+
+// ===========================
+// TABS
+// ===========================
+function showTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  if (name === 'study') {
+    document.getElementById('studyTab').classList.add('active');
+    document.getElementById('navStudy').classList.add('active');
+    if (isReviewMode) renderCard();
+  } else if (name === 'challenge') {
+    document.getElementById('challengeTab').classList.add('active');
+    document.getElementById('navChallenge').classList.add('active');
+    document.getElementById('challengeStart').style.display = 'flex';
+    document.getElementById('challengeQ').style.display = 'none';
+    document.getElementById('challengeQ').classList.remove('active');
+    document.getElementById('challengeResult').style.display = 'none';
+    document.getElementById('challengeResult').classList.remove('active');
+    updateStats();
+  } else if (name === 'review') {
+    document.getElementById('reviewTab').classList.add('active');
+    document.getElementById('navReview').classList.add('active');
+    renderReview();
+  }
+}
+
+// ===========================
+// TOAST
+// ===========================
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+// ===========================
+// KEYBOARD (desktop)
+// ===========================
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') nextCard();
+  if (e.key === 'ArrowLeft') prevCard();
+  if (e.key === ' ') { e.preventDefault(); revealCard(); }
+});
+
+init();
+</script>
+</body>
+</html>
